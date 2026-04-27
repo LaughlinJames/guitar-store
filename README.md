@@ -1,121 +1,180 @@
-# Music store inventory & POS (learning app)
+# Guitar Store — Inventory & POS (learning project)
 
-A small full-stack sample for a retail music store: **MongoDB** for flexible product documents, **inventory** and **inventory events**, a simple **POS** flow that records **transactions** and debits **stock** in a single database transaction.
+A full-stack sample for a music retail shop: flexible **product** documents in MongoDB, **inventory** with an **audit trail** of stock events, and a simple **point-of-sale** flow that records sales and updates stock in a **database transaction**. The goal is to learn how document modeling, indexing, and transactional updates work in a small but realistic app.
 
-**Stack:** Node.js, Express, MongoDB (Mongoose), React (Vite), TypeScript, Tailwind CSS v4.
+There is **no authentication** in this repo; treat it as a local or classroom exercise until you add proper auth and hardening.
+
+---
+
+## Features
+
+- **Product catalog** — Search and filter by name, brand, category, tags, condition, and status; full product detail with dynamic `specs`, `includedItems`, and per-store inventory.
+- **Inventory** — Receive stock, apply adjustments; every change appends a row in `inventory_events`.
+- **POS** — Add line items, complete a sale; creates a `transaction`, decrements `inventory`, and records **sold** events. Search supports **name / brand / text**, **exact UPC and SKU** (for barcode scanners), and **MongoDB text search** as a fallback.
+- **Seed data** — `npm run seed` loads a demo store, customer, and (by default) **5,000** products with category-appropriate **brands** and matching inventory. Configure volume with `SEED_PRODUCT_COUNT` in `.env`.
+
+---
+
+## Tech stack
+
+| Layer | Technology |
+|-------|------------|
+| API | [Node.js](https://nodejs.org/), [Express](https://expressjs.com/), [TypeScript](https://www.typescriptlang.org/) |
+| Database | [MongoDB](https://www.mongodb.com/) with [Mongoose](https://mongoosejs.com/) |
+| UI | [React](https://react.dev/), [Vite](https://vitejs.dev/), [Tailwind CSS](https://tailwindcss.com/) v4, [React Router](https://reactrouter.com/) |
+
+---
 
 ## Prerequisites
 
 - **Node.js** 18+ (LTS recommended)
-- A running **MongoDB** 5+ instance and a **connection string** to a database (local or Atlas)
+- **MongoDB** 5+ reachable via a connection string (local install, Docker, or [MongoDB Atlas](https://www.mongodb.com/atlas))
+
+---
 
 ## Quick start
 
-1. **Clone and install dependencies**
+### 1. Install dependencies
 
-   ```bash
-   cd guitar-store
-   npm install
-   cd client && npm install && cd ..
-   ```
+```bash
+cd guitar-store
+npm install
+cd client && npm install && cd ..
+```
 
-2. **Configure the API**
+### 2. Environment
 
-   Copy the example environment file and set your MongoDB URI.
+Copy the example env file and set at least `MONGODB_URI`:
 
-   ```bash
-   cp .env.example .env
-   # Edit .env and set MONGODB_URI (e.g. mongodb://127.0.0.1:27017/musicstore)
-   ```
+```bash
+cp .env.example .env
+```
 
-3. **Load sample data** (deletes and recreates the training collections: `products`, `stores`, `customers`, `inventory`, `inventory_events`, `transactions`). By default it inserts **5000** generated products, one **store**, one **customer**, and matching **inventory** plus **received** events. Each product line (template) has a **dedicated `brands` list** so guitar rows only use guitar brands, `keyboards` use keyboard makers, `speakers` use PA/Hi‑Fi names, `drums` (including **cymbals** in subcategory) use drum and cymbal brands, and so on—never a random global brand. Top-level `category` values include `guitars`, `basses`, `keyboards`, `drums`, `speakers`, `amplifiers`, `pro-audio`, `dj`, `cables`, `picks`, `stands`, `harmonicas`, `accessories`. Override the count with **`SEED_PRODUCT_COUNT`** in `.env` (allowed range `1`–`100000`).
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `MONGODB_URI` | Yes | Connection string, including database name (e.g. `mongodb://127.0.0.1:27017/musicstore`) |
+| `PORT` | No | API port; default `3000` |
+| `SEED_PRODUCT_COUNT` | No | How many products `npm run seed` creates (default `5000`, max `100000`) |
+| `CORS_ORIGIN` | No | Comma-separated browser origins; defaults include `http://localhost:5174` |
 
-   ```bash
-   npm run seed
-   ```
+The real `.env` file is **gitignored**; only `.env.example` is committed.
 
-   The script prints a **store** `_id` you can use in the **POS** and **Inventory** UIs, or you can use the “Store” dropdown (loaded from `GET /api/stores`).
+### 3. Seed the database (optional but recommended)
 
-4. **Run the app in development**
+This **clears and repopulates** the collections used for training: `products`, `stores`, `customers`, `inventory`, `inventory_events`, and `transactions`.
 
-   ```bash
-   npm run dev
-   ```
+```bash
+npm run seed
+```
 
-   - **API:** [http://localhost:3000](http://localhost:3000) — try [http://localhost:3000/health](http://localhost:3000/health)
-   - **UI:** [http://localhost:5174](http://localhost:5174) (this project’s Vite dev server **uses 5174** on purpose, so the default 5173 port stays free for other apps; Vite proxies `/api` to the API)
+The script logs a **store** id you can use in the UIs, or use the **Store** dropdown in the app (data comes from `GET /api/stores`).
 
-   If you set **`CORS_ORIGIN`** in `.env`, use your actual UI origin (e.g. `http://localhost:5174`). If 5174 is also taken, change `server.port` in `client/vite.config.ts` and add that origin to `CORS_ORIGIN` or the API defaults in `src/index.ts`.
+### 4. Run in development
 
-   **Troubleshooting:** If the UI shows an error like `Unexpected token '<' … is not valid JSON`, the browser received HTML (usually the Vite `index.html`) instead of the API. The UI must load the API **through the Vite proxy** (`/api` → `http://127.0.0.1:3000`) or call the API URL directly with CORS allowed. That means the **Express server must be running** on port **3000** (or change `target` in `client/vite.config.ts` to match `PORT` in `.env`). Use `npm run dev` from the **repo root** so both processes start, or run `npm run dev:server` and `npm run dev:client` in two terminals.
+From the **repository root**:
 
-## npm scripts (root `package.json`)
+```bash
+npm run dev
+```
 
-| Script         | What it does |
-|----------------|---------------|
-| `npm run dev`  | Runs **API** and **Vite** together for local development. |
-| `npm run dev:server` | API only (tsx + watch). |
-| `npm run dev:client` | React app only. |
-| `npm run build`      | TypeScript compile of the **server** to `dist/`. |
-| `npm run build:all`  | Server + client production builds. |
-| `npm start`          | Run compiled server: `node dist/index.js` (build first). |
-| `npm run seed`       | Seed store, **~5000** products (see `SEED_PRODUCT_COUNT`), inventory, and initial received events. |
+- **API:** [http://localhost:3000](http://localhost:3000) — health check: [http://localhost:3000/health](http://localhost:3000/health)
+- **Web UI:** [http://localhost:5174](http://localhost:5174)
 
-## API overview
+The Vite dev server is fixed to **port 5174** so the usual **5173** port stays free for other tools. In development, the UI calls `/api/...` on the same host; Vite **proxies** `/api` to the API (see `client/vite.config.ts`, which also reads `PORT` from the root `.env` for the proxy target).
 
-All JSON APIs are under `/api` with consistent error JSON: `{ "error": "...", "details"?: ... }` when something fails.
+**If the UI shows a JSON parse error about `<!DOCTYPE`:** the response was HTML (often the Vite shell), not the API. Start the API and use `npm run dev` from the project root, or run `npm run dev:server` and `npm run dev:client` in two terminals. Ensure nothing else is bound to the API `PORT` you configured.
 
-| Method & path | Purpose |
-|---------------|--------|
-| `GET /health` | Liveness; includes MongoDB connection state. |
-| `GET /api/stores` | **Extra helper:** list stores (so the UI can pick `storeId`). |
-| `GET /api/products` | List/search. Query: `q` — tries **exact `upc` / `sku`** (POS barcodes) first, then text index (includes `upc` + other fields), plus `type`, `category`, `conditionStatus`, `status`, `tag`, `brand`, `limit`. JSON: `count` = **total** rows matching the filters (uncapped), `returned` = rows in `products`, `limit` = cap used for that request. |
-| `GET /api/products/:sku` | One product (SKU is the natural key, uppercased in the app). |
-| `POST /api/products` | Create product; validates required fields. |
-| `PUT /api/products/:sku` | Update by SKU. |
-| `GET /api/inventory` | Optional: `?sku=`, `?storeId=`. |
-| `POST /api/inventory/receive` | Body: `sku`, `storeId`, `quantity`, `notes?` — updates stock and appends a **received** event. |
-| `POST /api/inventory/adjust` | Body: `sku`, `storeId`, `quantityChange` (non-zero), `notes?` — **adjusted** event. |
-| `GET /api/inventory-events` | Optional: `?sku=`, `?storeId=`, `?limit=`. |
-| `POST /api/transactions` | POS sale: creates `transaction`, debits `inventory` per line, and writes **sold** `inventory_events` in a client session. |
+### 5. Production-style builds
 
-## MongoDB: collections & indexes
+```bash
+npm run build        # compile server to dist/
+npm run build:all    # server + client (client output: client/dist)
+npm start            # run node dist/index.js (after npm run build)
+```
 
-- **products** — Text index on `name`, `brand`, `model`, `sku`, `category`, `tags`; single-field indexes on `brand`, `category`, `type`, `status`, `tags`, `condition.status`; unique `sku`.
-- **inventory** — Unique compound on `(sku, storeId)`.
-- **inventory_events** — Indexes on `sku+storeId+createdAt`, `sourceTransactionId`, `type+createdAt`.
-- **transactions** — Unique `transactionId`; indexes on `storeId+soldAt`, `cashierId`, etc.
+Serving the static client from the same Express process is not wired in this repo; in production you would typically use a reverse proxy, CDN, or embed static files behind the API if you choose.
 
-`specs` on products is a **loose** object (`Schema.Types.Mixed`) so you can model guitars, PA gear, or cables in one collection.
+---
 
-## Project layout (high level)
+## npm scripts (root)
+
+| Command | Description |
+|--------|-------------|
+| `npm run dev` | API + Vite together ([concurrently](https://github.com/open-cli-tools/concurrently)) |
+| `npm run dev:server` | API only, with watch |
+| `npm run dev:client` | Vite only |
+| `npm run build` | TypeScript build for the server into `dist/` |
+| `npm run build:all` | Server build + Vite client build |
+| `npm start` | Run compiled server from `dist/` |
+| `npm run seed` | Run `src/seed.ts` to load demo data |
+
+---
+
+## API (summary)
+
+All JSON routes live under `/api` except `GET /health`. Errors return JSON like `{ "error": "...", "details"?: ... }`.
+
+| Method & path | Description |
+|---------------|-------------|
+| `GET /health` | Liveness; includes MongoDB connection state |
+| `GET /api/stores` | List stores (for `storeId` in forms) |
+| `GET /api/products` | List/search. Query `q` tries **exact `upc` / `sku` first** (barcode-friendly), then **$text** on indexed fields. Other params: `type`, `category`, `conditionStatus`, `status`, `tag`, `brand`, `limit`. Response includes `count` (total matches), `returned` (rows in the array), `limit` (per-request cap), and `products` |
+| `GET /api/products/:sku` | One product by SKU |
+| `POST /api/products` | Create product (validated) |
+| `PUT /api/products/:sku` | Update by SKU |
+| `GET /api/inventory` | `?sku=`, `?storeId=` optional |
+| `POST /api/inventory/receive` | Body: `sku`, `storeId`, `quantity`, `notes?` |
+| `POST /api/inventory/adjust` | Body: `sku`, `storeId`, `quantityChange`, `notes?` |
+| `GET /api/inventory-events` | `?sku=`, `?storeId=`, `?limit=` optional |
+| `POST /api/transactions` | Create sale; debits stock and appends **sold** events in a client session |
+
+---
+
+## MongoDB collections (overview)
+
+- **products** — Soft schema for many instrument/accessory types; `specs` is `Mixed`. Text index and others on `sku`, brand, category, tags, and related fields. Unique `sku`.
+- **stores**, **customers** — Minimal documents for the learning scenario.
+- **inventory** — `sku` + `storeId` (unique together), quantities, reorder point.
+- **inventory_events** — `received`, `sold`, `returned`, `transferred`, `adjusted` with `quantityChange` and optional `sourceTransactionId`.
+- **transactions** — Line items, totals, payment block for demos.
+
+Re-run `npm run seed` anytime you want a clean slate; it removes data in these collections as documented in `src/seed.ts`.
+
+---
+
+## Repository layout
 
 ```text
 .
 ├── .env.example
 ├── client/                 # Vite + React + Tailwind
 │   ├── src/
-│   │   ├── pages/          # Products, form, detail, inventory, POS, events
-│   │   ├── components/     # Layout, nav
-│   │   └── lib/api.ts
-│   └── vite.config.ts      # /api → localhost:3000 in dev
+│   │   ├── pages/         # Products, forms, inventory, POS, events
+│   │   ├── components/    # App shell + navigation
+│   │   └── lib/           # fetch wrapper for /api
+│   └── vite.config.ts     # dev proxy: /api → API (PORT from root .env)
 ├── src/                    # Express + Mongoose
 │   ├── index.ts
-│   ├── config/
+│   ├── config/            # database connection
 │   ├── models/
 │   ├── routes/
 │   ├── validation/
 │   ├── middleware/
 │   └── seed.ts
-└── README.md
+├── package.json
+└── tsconfig.json
 ```
 
-## Learning tips
+---
 
-- Use **Compass** or **mongosh** to browse `products` vs `inventory` and watch `inventory_events` after a **receive**, **adjust**, or **POS** sale.
-- The POS endpoint uses **multi-document transaction** so either the sale + stock updates all succeed, or the database rolls them back.
-- This project intentionally has **no authentication**; add auth before any real exposure.
+## Learning ideas
+
+- Open **Compass** or **mongosh** and compare `products` with `inventory` and `inventory_events` after a receive, an adjustment, and a sale.
+- Inspect how **multi-document transactions** are used in `src/routes/transactions.ts` and inventory routes.
+- Experiment with `SEED_PRODUCT_COUNT` and re-seeding to test list performance and indexes.
+
+---
 
 ## License
 
-Educational / MIT-like — use freely for learning MongoDB and full-stack patterns.
+Use freely for learning and teaching. Add a proper open-source license file if you publish the project publicly.
